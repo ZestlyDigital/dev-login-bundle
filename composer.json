@@ -29,7 +29,13 @@
         "symfony/browser-kit": "^7.0 || ^8.0",
         "symfony/framework-bundle": "^7.0 || ^8.0",
         "symfony/phpunit-bridge": "^7.0 || ^8.0",
-        "symfony/yaml": "^7.0 || ^8.0"
+        "symfony/twig-bundle": "^7.0 || ^8.0",
+        "symfony/web-profiler-bundle": "^7.0 || ^8.0",
+        "symfony/yaml": "^7.0 || ^8.0",
+        "twig/twig": "^3.12"
+    },
+    "suggest": {
+        "symfony/web-profiler-bundle": "Adds a toolbar item and profiler panel to switch identity in the browser"
     },
     "autoload": {
         "psr-4": {

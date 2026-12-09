@@ -7,6 +7,8 @@ namespace Zestly\DevLoginBundle\Tests\Fixtures;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
+use Symfony\Bundle\TwigBundle\TwigBundle;
+use Symfony\Bundle\WebProfilerBundle\WebProfilerBundle;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Bundle\BundleInterface;
@@ -38,6 +40,9 @@ final class TestKernel extends Kernel
         private readonly bool $overrideIdentityProvider = false,
         private readonly bool $firewallWithoutAuthenticator = false,
         private readonly ?string $defaultUri = null,
+        private readonly bool $withProfiler = false,
+        /** @var class-string<IdentityProviderInterface>|null */
+        private readonly ?string $identityProvider = null,
     ) {
         parent::__construct($environment, $debug);
     }
@@ -50,6 +55,11 @@ final class TestKernel extends Kernel
         yield new FrameworkBundle();
         yield new SecurityBundle();
         yield new ZestlyDevLoginBundle();
+
+        if ($this->withProfiler) {
+            yield new TwigBundle();
+            yield new WebProfilerBundle();
+        }
     }
 
     public function getCacheDir(): string
@@ -63,6 +73,8 @@ final class TestKernel extends Kernel
             .($this->overrideIdentityProvider ? 'override' : '')
             .($this->firewallWithoutAuthenticator ? 'noauth' : '')
             .$this->defaultUri
+            .($this->withProfiler ? 'profiler' : '')
+            .$this->identityProvider
             .self::sourceFingerprint());
 
         return sys_get_temp_dir().'/zestly-dev-login/'.$this->environment.'/'
@@ -103,7 +115,12 @@ final class TestKernel extends Kernel
             'php_errors' => ['log' => true],
             'session' => ['storage_factory_id' => 'session.storage.factory.mock_file'],
             'router' => array_filter(['utf8' => true, 'default_uri' => $this->defaultUri]),
+            'profiler' => $this->withProfiler ? ['enabled' => true, 'collect' => true] : false,
         ]);
+
+        if ($this->withProfiler) {
+            $container->extension('web_profiler', ['toolbar' => true]);
+        }
 
         $container->extension('security', [
             'password_hashers' => [
@@ -121,13 +138,15 @@ final class TestKernel extends Kernel
             ],
             // A stock symfony/skeleton ships `main` with a provider and NO login mechanism,
             // which makes Security::login() throw. Both shapes are exercised.
-            'firewalls' => [
+            'firewalls' => array_filter([
+                // As in symfony/skeleton: the profiler sits outside security.
+                'dev' => $this->withProfiler ? ['pattern' => '^/(_(profiler|wdt))/', 'security' => false] : null,
                 'main' => array_filter([
                     'lazy' => true,
                     'provider' => 'test_users',
                     'http_basic' => $this->firewallWithoutAuthenticator ? null : true,
                 ]),
-            ],
+            ]),
             // The catch-all is the point. Nearly every real application ends its access
             // rules this way, and it is what makes the naive fixes for endpoint access
             // (a `when@dev:` access_control entry, or a prepended config section) fail.
@@ -149,12 +168,26 @@ final class TestKernel extends Kernel
                 ->set(HostAwareIdentityProvider::class)
                 ->alias(IdentityProviderInterface::class, HostAwareIdentityProvider::class);
         }
+
+        if (null !== $this->identityProvider) {
+            $container->services()
+                ->set($this->identityProvider)
+                ->alias(IdentityProviderInterface::class, $this->identityProvider);
+        }
     }
 
     protected function configureRoutes(RoutingConfigurator $routes): void
     {
         if ('prod' !== $this->environment) {
             $routes->import(__DIR__.'/../../config/routes.php');
+        }
+
+        if ($this->withProfiler) {
+            // PHP route files since Symfony 7.3, XML before.
+            $dir = \dirname((string) (new \ReflectionClass(WebProfilerBundle::class))->getFileName()).'/Resources/config/routing/';
+            $ext = is_file($dir.'wdt.php') ? 'php' : 'xml';
+            $routes->import($dir.'wdt.'.$ext)->prefix('/_wdt');
+            $routes->import($dir.'profiler.'.$ext)->prefix('/_profiler');
         }
 
         $routes->add('whoami', '/whoami')->controller([self::class, 'whoami']);
