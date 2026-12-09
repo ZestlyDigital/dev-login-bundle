@@ -1,0 +1,173 @@
+{% extends '@WebProfiler/Profiler/layout.html.twig' %}
+
+{#
+    No path() or url() for the login route anywhere in here: the routes only exist when the
+    app imports them, and a missing route would take the whole toolbar down. The collector
+    builds the URLs and stores plain strings.
+#}
+
+{#
+    Free-text login: the list is a menu, not a whitelist, so any identifier the user provider
+    accepts works. The collector stores the login URL with a placeholder; the script swaps in
+    the typed value. Panel only: the toolbar hover closes as soon as the pointer leaves it.
+#}
+{% block login_form %}
+    {% if collector.loginUrlTemplate %}
+        <form class="zestly-dev-login-form" data-zestly-dev-login data-url-template="{{ collector.loginUrlTemplate }}" data-placeholder="{{ collector.placeholder }}">
+            <input type="text" name="identifier" placeholder="Any identifier" aria-label="Identifier to log in as" required>
+            <button type="submit">Log in</button>
+        </form>
+        <script{% if csp_script_nonce is defined and csp_script_nonce %} nonce="{{ csp_script_nonce }}"{% endif %}>
+            (function () {
+                if (window.zestlyDevLoginForm) {
+                    return;
+                }
+                window.zestlyDevLoginForm = true;
+                document.addEventListener('submit', function (event) {
+                    var form = event.target;
+                    if (!form.hasAttribute || !form.hasAttribute('data-zestly-dev-login')) {
+                        return;
+                    }
+                    event.preventDefault();
+                    var identifier = form.elements.identifier.value.trim();
+                    if ('' === identifier) {
+                        return;
+                    }
+                    window.location.href = form.getAttribute('data-url-template')
+                        .replace(form.getAttribute('data-placeholder'), encodeURIComponent(identifier));
+                });
+            })();
+        </script>
+    {% endif %}
+{% endblock %}
+
+{% block toolbar %}
+    {% set status = collector.error ? 'red' : (collector.routesMissing ? 'yellow' : 'normal') %}
+
+    {% set icon %}
+        {{ source('@ZestlyDevLogin/Collector/icon.svg') }}
+        <span class="sf-toolbar-value">{{ collector.current ?? 'anonymous' }}</span>
+    {% endset %}
+
+    {% set text %}
+        {% if collector.otherFirewall %}
+            <div class="sf-toolbar-info-piece">
+                <b>Firewall</b>
+                <span>{{ collector.tokenFirewall }} (links switch {{ collector.firewall }})</span>
+            </div>
+        {% endif %}
+        {% if collector.error %}
+            <div class="sf-toolbar-info-piece">
+                <b>Error</b>
+                <span>{{ collector.error.class|abbr_class }}: {{ collector.error.message }}</span>
+            </div>
+        {% elseif collector.routesMissing %}
+            <div class="sf-toolbar-info-piece">
+                <b>Routes</b>
+                <span>not imported</span>
+            </div>
+        {% endif %}
+        {% for identity in collector.toolbarIdentities %}
+            <div class="sf-toolbar-info-piece">
+                <b>{{ identity.name }}</b>
+                {% if identity.identifier == collector.currentOnFirewall or not identity.url %}
+                    <span>{{ identity.identifier }}</span>
+                {% else %}
+                    <a href="{{ identity.url }}">{{ identity.identifier }}</a>
+                {% endif %}
+            </div>
+        {% else %}
+            {% if not collector.error %}
+                <div class="sf-toolbar-info-piece"><span>No identities</span></div>
+            {% endif %}
+        {% endfor %}
+        {% if collector.hiddenCount > 0 %}
+            <div class="sf-toolbar-info-piece">
+                <a href="{{ url('_profiler', {token: token, panel: name}) }}">{{ collector.hiddenCount }} more, see the panel</a>
+            </div>
+        {% endif %}
+    {% endset %}
+
+    {{ include('@WebProfiler/Profiler/toolbar_item.html.twig', {link: true, status: status}) }}
+{% endblock %}
+
+{% block menu %}
+    <span class="label{{ collector.error ? ' label-status-error' : '' }}">
+        <span class="icon">{{ source('@ZestlyDevLogin/Collector/icon.svg') }}</span>
+        <strong>Dev login</strong>
+    </span>
+{% endblock %}
+
+{% block panel %}
+    <h2>Dev login</h2>
+
+    <p>
+        {% if collector.current %}
+            Logged in as <strong>{{ collector.current }}</strong>
+            {% if collector.tokenFirewall %}on firewall <code>{{ collector.tokenFirewall }}</code>{% endif %}.
+        {% else %}
+            Not logged in.
+        {% endif %}
+        {% if collector.otherFirewall %}
+            The links below log in on <code>{{ collector.firewall }}</code>, not on this page's firewall.
+        {% endif %}
+    </p>
+
+    {% if collector.error %}
+        <div class="alert alert-error">
+            The identity provider threw <code>{{ collector.error.class }}</code>: {{ collector.error.message }}
+        </div>
+    {% elseif collector.routesMissing %}
+        <div class="alert alert-warning">
+            Routes not imported. Import <code>@ZestlyDevLoginBundle/config/routes.php</code> under <code>when@dev</code> to get login links.
+        </div>
+    {% endif %}
+
+    {% if collector.loginUrlTemplate %}
+        <h3>Log in as</h3>
+        <p>Any identifier your user provider accepts, listed below or not.</p>
+        {{ block('login_form') }}
+    {% endif %}
+
+    {% if collector.uncollectedCount > 0 %}
+        <p>
+            Showing the first {{ collector.identities|length }} of {{ collector.total }} identities.
+            Use the field above for the others.
+        </p>
+    {% endif %}
+
+    {% if collector.identities is empty %}
+        {% if not collector.error %}
+            <div class="empty"><p>No identities.</p></div>
+        {% endif %}
+    {% else %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Identifier</th>
+                    <th>Description</th>
+                    <th>Roles</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for identity in collector.identities %}
+                    <tr>
+                        <td>{{ identity.name }}</td>
+                        <td>{{ identity.identifier }}</td>
+                        <td>{{ identity.description }}</td>
+                        <td>{{ identity.roles|join(', ') }}</td>
+                        <td>
+                            {% if identity.identifier == collector.currentOnFirewall %}
+                                Logged in
+                            {% elseif identity.url %}
+                                <a href="{{ identity.url }}">Log in</a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+{% endblock %}
