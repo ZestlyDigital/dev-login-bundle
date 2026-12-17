@@ -87,6 +87,60 @@ http://localhost:8000/_dev/login/admin@example.com
 http://localhost:8000/_dev/login/admin@example.com?target=/dashboard
 ```
 
+### In the web profiler
+
+With `symfony/web-profiler-bundle` installed, the toolbar gets a dev login item. Nothing to
+configure.
+
+- The toolbar shows the current identifier, or `anonymous`.
+- Hover lists the first 10 identities from `IdentityProviderInterface`, each linking to its login
+  with `target` set to the current page.
+- The panel lists up to 50, with description, roles and a "Log in" link.
+- The panel also has a "Log in as" field that takes any identifier. The list is a menu, not a
+  whitelist.
+
+Only the first 50 identities go into the stored profile, so a large user table doesn't bloat every
+profile. The provider is still called on each profiled request, though: `getIdentities()` has no
+limit argument. For a big table, implement
+[`LimitedIdentityProviderInterface`](src/Identity/LimitedIdentityProviderInterface.php) instead. It
+extends `IdentityProviderInterface`, and the profiler then asks for only the first 50 and a count:
+
+```php
+final readonly class PlayerIdentityProvider implements LimitedIdentityProviderInterface
+{
+    public function getIdentities(?Request $request = null): array
+    {
+        return $this->toIdentities($this->players->findBy([], ['name' => 'ASC']));
+    }
+
+    public function getFirstIdentities(int $limit, ?Request $request = null): array
+    {
+        return $this->toIdentities($this->players->findBy([], ['name' => 'ASC'], $limit));
+    }
+
+    public function countIdentities(?Request $request = null): int
+    {
+        return $this->players->count([]);
+    }
+}
+```
+
+The discovery endpoint and `dev:login` still call `getIdentities()`.
+
+`target` is only set for GET, non-XHR pages. A form post can't be gone back to, so its links fall
+back to `default_target`.
+
+Identities are loaded after the other collectors have run, so a provider that queries the database
+stays out of the Doctrine panel. If the provider throws, the panel shows the error instead of an
+empty list. If the routes aren't imported, it says so instead of breaking the toolbar.
+
+The toolbar reports the token of the firewall that matched the request. On a page under a firewall
+other than `zestly_dev_login.firewall`, it shows which one, since the links log in on the configured
+firewall.
+
+When `secret` is set, the links carry `?token=`, so the secret ends up in the stored profiles.
+Anyone who can open the profiler can already read your env vars, so this exposes nothing new.
+
 ### As an agent
 
 Ask who's available, get URLs back:
@@ -149,7 +203,7 @@ between it and anything that isn't your laptop. Each one is sufficient on its ow
 
 | # | Gate | What it does |
 |---|------|--------------|
-| 1 | **Container** | Outside `allowed_envs`, the extension registers *nothing* — no services, no controllers, no command. There is no code to reach. |
+| 1 | **Container** | Outside `allowed_envs`, the extension registers *nothing* — no services, no controllers, no command, no profiler collector. There is no code to reach. |
 | 2 | **Routing** | Routes are imported by your app under `when@dev:`, so a production router never learns the paths exist. |
 | 3 | **Network** | Requests from outside `allowed_ips` (loopback + RFC1918 by default) are rejected. |
 | 4 | **Runtime** | The environment and debug flag are re-checked on every request and every command invocation. |

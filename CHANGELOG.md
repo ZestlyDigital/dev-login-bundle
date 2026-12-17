@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Web profiler toolbar item and panel to switch identity. Registered automatically when
+  WebProfilerBundle is installed, and only inside `allowed_envs`. Links return to the current page,
+  carry `?token=` when `secret` is set, and degrade to a message when the provider throws or the
+  routes are not imported. Profiles keep at most 50 identities, and a "Log in as" field in the
+  panel takes any identifier.
+- `LimitedIdentityProviderInterface`, optional. Providers backed by a large table implement it so the
+  profiler fetches only the first identities and a count, instead of the whole list per request.
+
 ## [0.1.3] - 2026-10-23
 
 ### Fixed

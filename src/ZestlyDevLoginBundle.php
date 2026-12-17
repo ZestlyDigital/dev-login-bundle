@@ -11,6 +11,7 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 use Zestly\DevLoginBundle\Command\DevLoginCommand;
+use Zestly\DevLoginBundle\DataCollector\DevLoginDataCollector;
 use Zestly\DevLoginBundle\DependencyInjection\AccessMapPass;
 use Zestly\DevLoginBundle\DependencyInjection\UserProviderPass;
 use Zestly\DevLoginBundle\Http\DiscoveryController;
@@ -25,7 +26,8 @@ use Zestly\DevLoginBundle\Security\AccessGuard;
  * Safety model — four independent gates, each sufficient on its own:
  *
  *   1. Container    — outside `allowed_envs` this extension registers NOTHING. No services,
- *                     no controllers, no command. There is no code path to reach.
+ *                     no controllers, no command, no profiler collector. There is no code
+ *                     path to reach.
  *   2. Routing      — routes are imported by the host app under `when@dev:`, so the URLs do
  *                     not exist in a production router at all.
  *   3. Network      — AccessGuard rejects any request from outside `allowed_ips`
@@ -181,6 +183,25 @@ final class ZestlyDevLoginBundle extends AbstractBundle
             ])
             ->tag('console.command')
         ;
+
+        $bundles = $builder->hasParameter('kernel.bundles') ? $builder->getParameter('kernel.bundles') : [];
+
+        if (\is_array($bundles) && isset($bundles['WebProfilerBundle'])) {
+            $services->set('zestly_dev_login.data_collector', DevLoginDataCollector::class)
+                ->args([
+                    '$identityProvider' => new Reference(IdentityProviderInterface::class),
+                    // Untracked: reading the token must not mark the session as used.
+                    '$tokenStorage' => new Reference('security.untracked_token_storage'),
+                    '$urlGenerator' => new Reference('router'),
+                    '$firewallName' => $config['firewall'],
+                    '$secret' => $config['secret'],
+                ])
+                ->tag('data_collector', [
+                    'id' => DevLoginDataCollector::NAME,
+                    'template' => '@ZestlyDevLogin/Collector/dev_login.html.twig',
+                ])
+            ;
+        }
 
         $builder->setParameter('zestly_dev_login.path_prefix', $config['path_prefix']);
         $builder->setParameter('zestly_dev_login.user_provider', $config['user_provider']);
