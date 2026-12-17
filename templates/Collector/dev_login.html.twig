@@ -17,7 +17,7 @@
 {% block login_form %}
     {% if collector.loginUrlTemplate %}
         <form class="zestly-dev-login-form" data-zestly-dev-login data-url-template="{{ collector.loginUrlTemplate }}" data-placeholder="{{ collector.placeholder }}">
-            <input type="text" name="identifier" placeholder="Any identifier" aria-label="Identifier to log in as" required pattern="[^/]+" title="Identifiers with a slash cannot be used in the login URL">
+            <input type="text" name="identifier" placeholder="Any identifier" aria-label="Identifier to log in as" required pattern="[^\/]+" title="Identifiers with a slash cannot be used in the login URL">
             <button type="submit">Log in</button>
         </form>
         <script{% if csp_script_nonce is defined and csp_script_nonce %} nonce="{{ csp_script_nonce }}"{% endif %}>

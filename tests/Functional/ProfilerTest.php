@@ -119,7 +119,9 @@ final class ProfilerTest extends TestCase
         self::assertStringContainsString('ROLE_ADMIN', $panel);
         self::assertStringContainsString('Log in', $panel);
         self::assertStringContainsString('data-zestly-dev-login', $panel);
-        self::assertStringContainsString('pattern="[^/]+"', $panel, 'The field must refuse identifiers with a slash');
+        // Browsers compile pattern with the v flag, where an unescaped / in a class is invalid
+        // and the attribute is silently ignored.
+        self::assertStringContainsString('pattern="[^\/]+"', $panel, 'The field must refuse identifiers with a slash');
         self::assertStringContainsString(
             'href="/_dev/login/requestor@example.com?target=/whoami?x%3D1" data-turbo="false" data-turbo-prefetch="false"',
             $toolbar,
